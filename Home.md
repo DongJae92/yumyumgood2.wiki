@@ -1070,7 +1070,7 @@ public class MypageFrontController extends HttpServlet{
 </details>
 
 <details>
-<summary>MyPageOkController</summary>
+<summary>MyPageOkController.java</summary>
 
 ```java
 package com.cookpang.app.user.mypage;
@@ -1113,7 +1113,7 @@ public class MypageOkController implements Execute{
 	}
 }
 ```
-<details>
+</details>
 
 <details>
 <summary>MyPageLikeOkController.java</summary>
