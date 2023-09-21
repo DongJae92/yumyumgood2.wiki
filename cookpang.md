@@ -1,0 +1,1885 @@
+# 📌 관리자
+### ✔️ 관리자 메인
+- 고객관리 : 일반 회원 수, 기업 회원 수를 가져와 출력하고 총 합계를 구한다.  
+- 오늘의 할 일 : 오늘까지 처리하지 않은 주문의 수를 가져와 출력한다. 
+- 일별 매출 현황 : 총 7일의 주문, 결제, 환불 내역을 가져와 차트로 표현한다.
+- 오늘 날짜를 기준으로 3일 전, 최근 7일, 30일의 매출 현황을 표로 출력한다.
+
+### 💻 code
+
+<details>
+<summary> MyPageFrontController.java </summary>
+
+```java
+package com.cookpang.app.user.mypage;
+
+import java.io.IOException;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import com.cookpang.app.post.PostListOkController;
+
+public class MypageFrontController extends HttpServlet{
+	@Override
+	protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+		doProcess(req, resp);
+	}
+
+	@Override
+	protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+		doProcess(req, resp);
+	}
+	
+	
+	protected void doProcess(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+		String target = req.getRequestURI().substring(req.getContextPath().length());
+		System.out.println(target);
+
+		switch(target) {
+		case "/mypage/mypageOk.my" :
+			new MypageOkController().execute(req, resp);
+			break;
+		
+		case "/mypage/mypageLikeOk.my" :
+			new MyPageLikeOkController().execute(req, resp);
+			break;
+			
+		case "/mypage/paymentListOk.my" :
+			new PaymentListOkController().execute(req, resp);
+			break;
+			
+		case "/mypage/mypageListOk.my" :
+			new MyPageListOkController().execute(req, resp);
+			break;
+		
+		
+		}
+	}
+}
+```
+</details>
+
+<details>
+<summary>MyPageOkController.java</summary>
+
+```java
+package com.cookpang.app.user.mypage;
+
+import java.io.IOException;
+import java.util.List;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import com.cookpang.app.Execute;
+import com.cookpang.app.post.read.vo.PostReadVO;
+import com.cookpang.app.user.dao.UserDAO;
+import com.cookpang.app.user.mypage.dao.MypageDAO;
+import com.cookpang.app.user.vo.UserVO;
+
+public class MypageOkController implements Execute{
+	public void execute(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+		req.setCharacterEncoding("utf-8");
+		HttpSession session = req.getSession();
+		int userNumber =(int)session.getAttribute("userNumber");
+	
+		
+		UserDAO userDAO = new UserDAO();
+		MypageDAO mypageDAO= new MypageDAO();
+		UserVO userVO = null;
+
+		userVO= mypageDAO.getProfileInfo(userNumber);
+		
+		
+
+		System.out.println(userVO);
+		
+	      
+		req.setAttribute("userInfo", userVO);
+
+		req.getRequestDispatcher("/app/mypage.jsp").forward(req, resp);
+	}
+}
+```
+</details>
+
+<details>
+<summary>MyPageLikeOkController.java</summary>
+
+```java
+package com.cookpang.app.user.mypage;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import com.cookpang.app.Execute;
+import com.cookpang.app.post.save.dao.PostSaveDAO;
+import com.cookpang.app.post.save.vo.PostSaveVO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+public class MyPageLikeOkController implements Execute {
+
+	@Override
+	public void execute(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+
+		HttpSession session = req.getSession();
+		int userSaveNumber = Integer.valueOf(req.getParameter("userNumber"));		
+		
+		PostSaveDAO postSaveDAO = new PostSaveDAO();
+		
+		int total = postSaveDAO.getSavePost(userSaveNumber);
+		// 처음 게시판 페이지에 진입하면 페이지에 대한 정보가 없다
+		// 그러므로 temp에는 null이 들어가게 된다.
+		String temp = req.getParameter("page");
+
+		// null인 경우는 게시판에 처음 이동하는 것이므로 1페이지를 띄워주면 된다.
+		int page = temp == null ? 1 : Integer.valueOf(temp);
+
+		// 한 페이지에 몇 개의 게시물? 10개
+		int rowCount = 9;
+		// 페이지 버튼 세트는? 5개식
+		int pageCount = 5;
+
+		/*
+		 * 0,10 -> 1페이지 10,10 -> 2페이지 20,10 -> 3페이지
+		 */
+		int startRow = (page - 1) * rowCount;
+
+//		Math.ceil() 올림처리
+		int endPage = (int) (Math.ceil(page / (double) pageCount) * pageCount);
+//		endPage는 페이지 세트 당 마지막 번호를 의미한다.
+
+		int startPage = endPage - (pageCount - 1);
+//		startPage는 페이지 세트 당 첫 번째 번호를 의미한다.
+
+		int realEndPage = (int) Math.ceil(total / (double) rowCount); // total : 게시글의 총 갯수
+//		realEndPage는 전체 페이지 중 가장 마지막 번호를 의미한다.		
+
+		endPage = endPage > realEndPage ? realEndPage : endPage;
+//		첫 번째 페이지 세트가 1~5
+//		두 번째 페이지 세트가 6~10 이어도
+//		realEndPage가 7이라면 두 번째 페이지 세트의 마지막 번호는 7이어야 한다.
+
+		boolean prev = startPage > 1;
+		boolean next = endPage != realEndPage;
+
+		
+		System.out.println("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+		  System.out.println("total"+total); 
+		  System.out.println("page"+page);
+		  System.out.println("startRow"+startRow);
+		  System.out.println("endPage"+endPage);
+		  System.out.println("realEndPage"+realEndPage);
+		 
+
+		Map<String, Integer> pageMap = new HashMap();
+
+		pageMap.put("startRow", startRow);
+		pageMap.put("rowCount", rowCount);
+		pageMap.put("userNumber", userSaveNumber);
+
+		List<PostSaveVO> savePosts = postSaveDAO.getPostAll(pageMap);
+		System.out.println(savePosts);
+
+		// Gson 객체를 생성하고, 이를 이용해 위에 설정한 리스트를 json 형태로 변환한다.
+		Gson gson = new Gson();
+		
+		
+//JsonArray 객체를 생성하고, 변수를 설정하여 할당한다. 
+		JsonObject saveResult = new JsonObject();
+
+		//여기
+//		JsonArray postList = new JsonArray();
+		JsonArray savePostList = gson.toJsonTree(savePosts).getAsJsonArray();
+		System.out.println(savePostList);
+		/*
+		 * //DAO객체를 생성할 때 만든 리스트를 stream() 메소드를 이용해 순차적으로 처리하고, 각 요소를 gson::toJson()
+		 * 메소드를 이용해 JSON형태로 변환한 후 JsonParser::parseString() 메소드를 이용해 JsonElement 형태로
+		 * 파싱합니다. 마지막으로 JsonArray의 변수에 각 JsonElement를 add()메소드를 통해 추가한다.
+		 */
+		System.out.println("==============");
+
+//		posts.stream()
+//		.map(gson::toJson)
+//		.map(JsonParser::parseString)
+//		.forEach(postList::add);
+
+		System.out.println("123123123213213213213");
+
+		/*
+		 * //JsonObject 객체를 생성하고 이를 이용해 JSON 형태의 결과값을 저장한다 result라는 객체에는 list,
+		 * startPage, endPage, page , realEndPage라는 key와 그에 해당하는 값들이 저장된다.
+		 */
+		//여기
+//		result.add("list", JsonParser.parseString(postList.toString()));
+		saveResult.add("userSavePost", savePostList);
+		
+		saveResult.addProperty("startPage", startPage);
+		saveResult.addProperty("endPage", endPage);
+		saveResult.addProperty("page", page);
+		saveResult.addProperty("realEndPage", realEndPage);
+
+		
+		System.out.println("!!!*******************!!!");  
+		System.out.println(saveResult);
+		resp.setContentType("application/json; charSet=utf-8");
+
+		/*
+		 * //PrintWriter 객체를 생성하고, result 객체를 문자열로 변환한 후 print()메소드를 통해 결과값을 출력한다. 마지막으로
+		 * close()메소드를 통해 출력 스트림을 닫습니다.
+		 */
+		PrintWriter out = resp.getWriter();
+		out.print(saveResult.toString());
+		System.out.println("==============");
+		System.out.println(saveResult.toString());
+		out.close();
+
+//		req.getRequestDispatcher("/app/mypage.jsp").forward(req, resp);
+	}
+
+}
+```
+</details>
+
+<details>
+<summary>MyPageListOkController.java</summary>
+
+```java
+package com.cookpang.app.user.mypage;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import com.cookpang.app.Execute;
+import com.cookpang.app.post.dao.PostDAO;
+import com.cookpang.app.post.read.vo.PostReadVO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+public class MyPageListOkController implements Execute {
+
+	@Override
+	public void execute(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+
+		HttpSession session = req.getSession();
+		int userNumber = Integer.valueOf(req.getParameter("userNumber"));
+//		int userNumber = 1;
+		PostDAO postDAO = new PostDAO();
+		int total = postDAO.getUserPost(userNumber);
+		// 처음 게시판 페이지에 진입하면 페이지에 대한 정보가 없다
+		// 그러므로 temp에는 null이 들어가게 된다.
+		String temp = req.getParameter("page");
+
+		// null인 경우는 게시판에 처음 이동하는 것이므로 1페이지를 띄워주면 된다.
+		int page = temp == null ? 1 : Integer.valueOf(temp);
+
+		// 한 페이지에 몇 개의 게시물? 10개
+		int rowCount = 9;
+		// 페이지 버튼 세트는? 5개식
+		int pageCount = 5;
+
+		/*
+		 * 0,10 -> 1페이지 10,10 -> 2페이지 20,10 -> 3페이지
+		 */
+		int startRow = (page - 1) * rowCount;
+
+//		Math.ceil() 올림처리
+		int endPage = (int) (Math.ceil(page / (double) pageCount) * pageCount);
+//		endPage는 페이지 세트 당 마지막 번호를 의미한다.
+
+		int startPage = endPage - (pageCount - 1);
+//		startPage는 페이지 세트 당 첫 번째 번호를 의미한다.
+
+		int realEndPage = (int) Math.ceil(total / (double) rowCount); // total : 게시글의 총 갯수
+//		realEndPage는 전체 페이지 중 가장 마지막 번호를 의미한다.		
+
+		endPage = endPage > realEndPage ? realEndPage : endPage;
+//		첫 번째 페이지 세트가 1~5
+//		두 번째 페이지 세트가 6~10 이어도
+//		realEndPage가 7이라면 두 번째 페이지 세트의 마지막 번호는 7이어야 한다.
+
+		boolean prev = startPage > 1;
+		boolean next = endPage != realEndPage;
+
+		
+		System.out.println("!!!!!!!!!!!!!!!!!!11111");
+		  System.out.println("total"+total); 
+		  System.out.println("page"+page);
+		  System.out.println("startRow"+startRow);
+		  System.out.println("endPage"+endPage);
+		  System.out.println("realEndPage"+realEndPage);
+		 
+
+		Map<String, Integer> pageMap = new HashMap();
+
+		pageMap.put("startRow", startRow);
+		pageMap.put("rowCount", rowCount);
+		pageMap.put("userNumber", userNumber);
+
+		List<PostReadVO> posts = postDAO.getPostAll(pageMap);
+		System.out.println(posts);
+
+		boolean checkPosts = posts.isEmpty();
+		System.out.println("*********");
+		System.out.println(checkPosts);
+		System.out.println("*********");
+		// Gson 객체를 생성하고, 이를 이용해 위에 설정한 리스트를 json 형태로 변환한다.
+		Gson gson = new Gson();
+		
+		
+//JsonArray 객체를 생성하고, 변수를 설정하여 할당한다. 
+		JsonObject result = new JsonObject();
+
+		//여기
+//		JsonArray postList = new JsonArray();
+		JsonArray postList = gson.toJsonTree(posts).getAsJsonArray();
+		System.out.println(postList);
+		/*
+		 * //DAO객체를 생성할 때 만든 리스트를 stream() 메소드를 이용해 순차적으로 처리하고, 각 요소를 gson::toJson()
+		 * 메소드를 이용해 JSON형태로 변환한 후 JsonParser::parseString() 메소드를 이용해 JsonElement 형태로
+		 * 파싱합니다. 마지막으로 JsonArray의 변수에 각 JsonElement를 add()메소드를 통해 추가한다.
+		 */
+		System.out.println("==============");
+
+//		posts.stream()
+//		.map(gson::toJson)
+//		.map(JsonParser::parseString)
+//		.forEach(postList::add);
+
+		System.out.println("=====%%%=========");
+
+		/*
+		 * //JsonObject 객체를 생성하고 이를 이용해 JSON 형태의 결과값을 저장한다 result라는 객체에는 list,
+		 * startPage, endPage, page , realEndPage라는 key와 그에 해당하는 값들이 저장된다.
+		 */
+		//여기
+//		result.add("list", JsonParser.parseString(postList.toString()));
+		result.add("userPost", postList);
+		
+		result.addProperty("startPage", startPage);
+		result.addProperty("endPage", endPage);
+		result.addProperty("page", page);
+		result.addProperty("realEndPage", realEndPage);
+		result.addProperty("checkPosts", checkPosts);
+
+		
+		System.out.println("*******************");
+		System.out.println(result);
+		resp.setContentType("application/json; charSet=utf-8");
+
+		/*
+		 * //PrintWriter 객체를 생성하고, result 객체를 문자열로 변환한 후 print()메소드를 통해 결과값을 출력한다. 마지막으로
+		 * close()메소드를 통해 출력 스트림을 닫습니다.
+		 */
+		PrintWriter out = resp.getWriter();
+		out.print(result.toString());
+		System.out.println("==============");
+		System.out.println(result.toString());
+		out.close();
+
+//		req.getRequestDispatcher("/app/mypage.jsp").forward(req, resp);
+	}
+
+}
+```
+</details>
+
+<details>
+<summary>PaymentListOkController.java</summary>
+
+```java
+package com.cookpang.app.user.mypage;
+
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+
+import com.cookpang.app.Execute;
+import com.cookpang.app.payment.dao.PaymentDAO;
+import com.cookpang.app.payment.vo.PaymentVO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+public class PaymentListOkController implements Execute {
+
+	@Override
+	public void execute(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+		
+		
+		req.getParameter("userNumber");
+		HttpSession session = req.getSession();
+		Integer userNumber = (Integer)session.getAttribute("userNumber");
+//		int userNumber = 1;
+		PaymentDAO paymentDAO = new PaymentDAO();
+		int total = paymentDAO.getTotalList(userNumber);
+		//처음 게시판 페이지에 진입하면 페이지에 대한 정보가 없다
+		//그러므로 temp에는 null이 들어가게 된다.
+		String temp = req.getParameter("page");
+		
+		//null인 경우는 게시판에 처음 이동하는 것이므로 1페이지를 띄워주면 된다.
+		int page = temp == null ? 1 : Integer.valueOf(temp);
+		
+		//한 페이지에 몇 개의 게시물? 10개
+		int rowCount = 7;
+		//페이지 버튼 세트는? 5개식
+		int pageCount = 5;
+		
+		/*
+		 * 0,10 -> 1페이지 
+		 * 10,10 -> 2페이지 
+		 * 20,10 -> 3페이지
+		 */
+		int startRow = (page-1)*rowCount;
+		
+//		Math.ceil() 올림처리
+		int endPage = (int)(Math.ceil(page/(double)pageCount)*pageCount);
+//		endPage는 페이지 세트 당 마지막 번호를 의미한다.
+		
+		int startPage = endPage-(pageCount-1);
+//		startPage는 페이지 세트 당 첫 번째 번호를 의미한다.
+		
+		int realEndPage = (int)Math.ceil(total/(double)rowCount); //total : 게시글의 총 갯수
+//		realEndPage는 전체 페이지 중 가장 마지막 번호를 의미한다.		
+		
+		endPage = endPage > realEndPage? realEndPage : endPage;
+//		첫 번째 페이지 세트가 1~5
+//		두 번째 페이지 세트가 6~10 이어도
+//		realEndPage가 7이라면 두 번째 페이지 세트의 마지막 번호는 7이어야 한다.
+		
+		boolean prev = startPage>1;
+		boolean next = endPage != realEndPage;
+		
+		
+		System.out.println("!@@@@@@@@@@@@@@@@@!");
+		  System.out.println("total"+total); 
+		  System.out.println("page"+page);
+		  System.out.println("startRow"+startRow);
+		  System.out.println("endPage"+endPage);
+		  System.out.println("realEndPage"+realEndPage);
+			
+		Map<String, Integer>pageMap = new HashMap();
+		
+		pageMap.put("startRow", startRow);
+		pageMap.put("rowCount", rowCount);
+		pageMap.put("userNumber", userNumber);
+		
+		List <PaymentVO> payments= paymentDAO.paymentList(pageMap);
+		
+		System.out.println(payments);
+
+		// Gson 객체를 생성하고, 이를 이용해 위에 설정한 리스트를 json 형태로 변환한다.
+		Gson gson = new Gson();
+		
+		
+//JsonArray 객체를 생성하고, 변수를 설정하여 할당한다. 
+		JsonObject paymentResult = new JsonObject();
+
+		//여기
+//		JsonArray postList = new JsonArray();
+		JsonArray paymentList = gson.toJsonTree(payments).getAsJsonArray();
+		System.out.println(paymentList);
+		/*
+		 * //DAO객체를 생성할 때 만든 리스트를 stream() 메소드를 이용해 순차적으로 처리하고, 각 요소를 gson::toJson()
+		 * 메소드를 이용해 JSON형태로 변환한 후 JsonParser::parseString() 메소드를 이용해 JsonElement 형태로
+		 * 파싱합니다. 마지막으로 JsonArray의 변수에 각 JsonElement를 add()메소드를 통해 추가한다.
+		 */
+		System.out.println("==============");
+
+//		posts.stream()
+//		.map(gson::toJson)
+//		.map(JsonParser::parseString)
+//		.forEach(postList::add);
+
+		System.out.println("=====%%%=========");
+
+		/*
+		 * //JsonObject 객체를 생성하고 이를 이용해 JSON 형태의 결과값을 저장한다 result라는 객체에는 list,
+		 * startPage, endPage, page , realEndPage라는 key와 그에 해당하는 값들이 저장된다.
+		 */
+		//여기
+//		result.add("list", JsonParser.parseString(postList.toString()));
+		paymentResult.add("userPaymentList", paymentList);
+		
+		paymentResult.addProperty("startPage", startPage);
+		paymentResult.addProperty("endPage", endPage);
+		paymentResult.addProperty("page", page);
+		paymentResult.addProperty("realEndPage", realEndPage);
+
+		
+		System.out.println("*******************");
+		System.out.println(paymentResult);
+		resp.setContentType("application/json; charSet=utf-8");
+
+		/*
+		 * //PrintWriter 객체를 생성하고, result 객체를 문자열로 변환한 후 print()메소드를 통해 결과값을 출력한다. 마지막으로
+		 * close()메소드를 통해 출력 스트림을 닫습니다.
+		 */
+		PrintWriter out = resp.getWriter();
+		out.print(paymentResult.toString());
+		System.out.println("==============");
+		System.out.println(paymentResult.toString());
+		out.close();
+
+//		req.getRequestDispatcher("/app/mypage.jsp").forward(req, resp);
+	}
+
+}
+```
+</details>
+
+<details>
+<summary>MyPageDAO.java</summary>
+
+```java
+package com.cookpang.app.user.mypage.dao;
+
+import org.apache.ibatis.session.SqlSession;
+
+import com.cookpang.app.user.vo.UserVO;
+import com.mybatis.config.MyBatisConfig;
+
+public class MypageDAO {
+	 public SqlSession sqlSession;
+	   
+	   public MypageDAO() {
+	      sqlSession = MyBatisConfig.getSqlSessionFactory().openSession(true);
+	   }
+	   
+	   public UserVO getProfileInfo(int userNumber) {
+			return sqlSession.selectOne("user.getProfileInfo", userNumber);	
+		}
+	   
+	   public int getTotal() {
+			return sqlSession.selectOne("post.getTotal");
+		}
+	   
+}
+```
+</details>
+
+<details>
+<summary>manager.js</summary>
+
+```javascript
+// 모달 열기 함수
+// 팔로워 모달창
+function openModal() {
+	console.log("click");
+	document.getElementById("myModal").style.display = "block";
+}
+
+// 모달 닫기 함수
+function closeModal() {
+	document.getElementById("myModal").style.display = "none";
+}
+
+// 모달 닫기 버튼에 클릭 이벤트 추가
+document.querySelector(".close").addEventListener("click", closeModal);
+
+
+
+// 팔로잉 모달창
+// 모달 열기 함수
+function openModal2() {
+	console.log("click");
+	document.getElementById("myModal2").style.display = "block";
+}
+
+// 모달 닫기 함수
+function closeModal2() {
+	document.getElementById("myModal2").style.display = "none";
+}
+
+// 모달 닫기 버튼에 클릭 이벤트 추가
+document.querySelector(".close2").addEventListener("click", closeModal2);
+
+
+
+// click 이벤트(게시물)
+let manageMember = document.querySelector("#post1");
+console.log(manageMember);
+
+manageMember.addEventListener("click", function() {
+	console.log("click2");
+	let memberMenu = document.querySelector("#bottom1");
+
+	let isTrue = memberMenu.style.display == "block";
+
+	hidden();
+	active(this);
+	if (isTrue) {
+		$("#post1").show();
+	} else {
+		memberMenu.style.display = "block";
+	}
+
+	showPostList();
+});
+
+//======================================================
+showPostList(userNumber);
+
+function showPostList(userNumber, page) {
+	$.ajax({
+		url: '/mypage/mypageListOk.my',
+		type: 'get',
+		data: {
+			userNumber: userNumber,
+			page : page
+		},
+		dataType: 'json',
+		success: function(result) {
+			postListTable(result);
+			paging(result)
+		}
+	});
+}
+$('.next-page1 .paging').on('click', 'a', function(e){
+	e.preventDefault();
+	let userNumber = $(this).data('number');
+	let page = $(this).data('page');
+	showPostList(userNumber, page);
+});
+//======================================================
+
+function paging(result) {
+	console.log("================");
+	console.log(result);
+	
+	if(result.userPost.length == 0){
+		return;
+	}
+	let page = '';
+
+	
+
+
+	page += `
+	
+						<p class="paging-btn-prev">
+								<a href="" data-number=${result.userPost[0].userNumber} data-page=${result.startPage - 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_prev.jpg"
+									alt="" class="direction"  />
+								</a>
+						</p>`
+	for(let i = result.startPage; i<=result.endPage; i++){
+		
+			if(i == result.page){
+				page += `<p class="paging-num">
+								<a href="" data-number=${result.userPost[0].userNumber} data-page=${i} class="active">${i}</a>
+							</p>`
+			}else{
+				page += `<p class="paging-num">
+								<a href="" data-number=${result.userPost[0].userNumber} data-page=${i} >${i}</a>
+							</p>`
+			}
+			
+		
+	}
+			page += `	<p class="paging-btn-next">
+								<a href="" data-number=${result.userPost[0].userNumber} data-page=${result.Endpage + 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_next.jpg"
+									alt="다음으로"  />
+								</a>
+							</p>
+							<p class="paging-btn" id="paging-last" >
+								<a href="" data-number=${result.userPost[0].userNumber} data-page=${result.realEndPage}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_d_next.jpg"
+									alt="마지막으로" />
+								</a>
+							</p>`
+		
+		$(".next-page1 .paging").html(page);				
+						
+					
+		
+
+
+}
+
+
+function postListTable(result) {
+
+	let text = '';
+
+		if(result.userPost.length == 0){
+			console.log("@@@@@@@@@@@@@@@");
+			text+= `	<div>
+									<h1 class="list-none">아직 등록된 게시글이 없습니다!</h1>
+								</div>
+			
+			`;
+			
+		}
+		
+	for (let i = 0; i < result.userPost.length; i++) {
+		if (i % 3 == 0) {
+			text += `	<div class="ccc">`;
+		}
+
+		text += `
+						<div class="bbb">
+							<a href="/post/postReadOk.po?postNumber=${result.userPost[i].postNumber}" class="go-post"> <img
+								src="/upload/${result.userPost[i].postThumbnail}"
+								class="thumbnail-img" />
+							</a>
+						</div>
+		`;
+
+		if (i % 3 == 2) {
+			text += `
+				</div>
+			`;
+		}
+
+	}
+	$(".PostList").html(text);
+
+}
+
+
+
+
+
+// click 이벤트(구매내역)
+let managePost = document.querySelector("#post2");
+
+managePost.addEventListener("click", function() {
+	let memberPost = document.querySelector("#bottom2");
+	let isTrue = memberPost.style.display == "block";
+	hidden();
+	active(this);
+	if (isTrue) {
+		$("#post2").show();
+	} else {
+		memberPost.style.display = "block";
+	}
+	showPaymentList();
+});
+
+
+showPaymentList(userNumber);
+
+ function showPaymentList(userNumber, page) {
+	$.ajax({
+		url: '/mypage/paymentListOk.my',
+		type: 'get',
+		data: {
+			userNumber: userNumber,
+			page : page
+		},
+		dataType: 'json',
+		success: function(paymentResult) {
+			postPaymentTable(paymentResult);
+			pagingPayment(paymentResult);
+		}
+	});
+}
+
+$('.next-page2 .paging').on('click', 'a', function(e){
+	e.preventDefault();
+	let userNumber = $(this).data('number');
+	let page = $(this).data('page');
+	showPaymentList(userNumber, page);
+});
+
+
+
+function postPaymentTable(paymentResult){
+/*console.log("^^^^^^^^^^^^^^^^^");
+console.log(paymentResult);*/
+	
+	let pay = '';
+	
+	if(paymentResult.userPaymentList.length == 0){
+			console.log("@@@@@@@@@@@@@@@");
+			pay+= `	<div>
+									<h1 class="list-none">구매 내역이 없습니다!</h1>
+								</div>
+			
+			`
+			
+		}else{
+	
+	
+	
+		pay = `<div class="history-name">
+                     <div class="history-number">주문번호</div>
+                     <div class="history-picture">상품사진</div>
+                     <div class="history-name2">상품이름</div>
+                     <div class="history-date">구매날짜</div>
+                     <div class="history-price">상품가격</div>
+                     <div class="history-price">수량</div>
+                     <div class="history-price">주문상태</div>
+                  </div>`
+				}
+
+	for (let i = 0; i < paymentResult.userPaymentList.length; i++){
+		 
+		pay += `<div class="purchase-ok1">
+                     	<div class="ok-number">${paymentResult.userPaymentList[i].orderNumber}</div>
+                     	<div class="ok-picture">
+                        	<a href="#"> <img
+                           src="/upload/${paymentResult.userPaymentList[i].ingredientImageSystemName}"
+                           alt="" class="ok-picture-img" />
+                        	</a>
+                     	</div>
+                     	<div class="ok-name">
+                        	<a href="#">${paymentResult.userPaymentList[i].ingredientName}</a>
+                    	</div>
+                     	<div class="ok-date">${paymentResult.userPaymentList[i].orderDate}</div>
+                     	<div class="ok-price">${paymentResult.userPaymentList[i].orderItemPrice}</div>
+					 	<div class="ok-amount">${paymentResult.userPaymentList[i].orderItemQuantity}</div>
+                     	<div class="ok-orderStatus">${paymentResult.userPaymentList[i].orderStatus}</div>
+                  	</div>`
+	}
+		$(".purchase-history").html(pay);
+}
+
+// 구매내역 페이징 처리
+
+	function pagingPayment(paymentResult) {
+	console.log("================");
+	console.log(paymentResult);
+	
+	if(paymentResult.userPaymentList.length == 0){
+		console.log("&*&*&*&*&*&*&&*&*");
+		return;
+	}
+	
+	let pagingPay= '';
+
+	/*pagingPay = `<div class="paging" >`*/
+
+
+	pagingPay += `
+	
+						<p class="paging-btn-prev">
+								<a href="" data-number=${paymentResult.userPaymentList[0].userNumber} data-page=${paymentResult.startPage - 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_prev.jpg"
+									alt="" class="direction"  />
+								</a>
+						</p>`
+	for(let i = paymentResult.startPage; i<=paymentResult.endPage; i++){
+		
+			if(i == paymentResult.page){
+				pagingPay += `<p class="paging-num">
+								<a href="" data-number=${paymentResult.userPaymentList[0].userNumber} data-page=${i} class="active">${i}</a>
+							</p>`
+			}else{
+				pagingPay += `<p class="paging-num">
+								<a href="" data-number=${paymentResult.userPaymentList[0].userNumber} data-page=${i} >${i}</a>
+							</p>`
+			}
+			
+		
+	}
+			pagingPay += `	<p class="paging-btn-next">
+								<a href="" data-number=${paymentResult.userPaymentList[0].userNumber} data-page=${paymentResult.Endpage + 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_next.jpg"
+									alt="다음으로"  />
+								</a>
+							</p>
+							<p class="paging-btn" id="paging-last" >
+								<a href="" data-number=${paymentResult.userPaymentList[0].userNumber} data-page=${paymentResult.realEndPage}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_d_next.jpg"
+									alt="마지막으로" />
+								</a>
+							</p>`
+							
+			/*pagingPay = `</div>`*/
+		$(".next-page2 .paging").html(pagingPay);				
+	    console.log("##############3");
+}
+	
+	
+
+
+
+
+// click 이벤트(찜한레시피)
+let managePay = document.querySelector("#post3");
+managePay.addEventListener("click", function() {
+	let memberPay = document.querySelector("#bottom3");
+	let isTrue = memberPay.style.display == "block";
+	hidden();
+	active(this);
+	if (isTrue) {
+		
+		$("#post3").show();
+	} else {
+		memberPay.style.display = "block";
+	}
+	showLikeList();
+});
+
+
+// 찜한 리스트 불러오기
+
+showLikeList(userNumber);
+
+ function showLikeList(userNumber, page) {
+	$.ajax({
+		url: '/mypage/mypageLikeOk.my',
+		type: 'get',
+		data: {
+			userNumber: userNumber,
+			page : page
+		},
+		dataType: 'json',
+		success: function(saveResult) {
+			postLikeTable(saveResult);
+			pagingLike(saveResult);
+		}
+	});
+}
+
+$('.pagingLike').on('click', 'a', function(e){
+	e.preventDefault();
+	let userNumber = $(this).data('number');
+	let page = $(this).data('page');
+	showLikeList(userNumber, page);
+});
+
+function postLikeTable(saveResult) {
+
+	console.log(saveResult);
+	let text = '';
+		if(saveResult.userSavePost.length == 0){
+			text+= `	<div>
+									<h1 class="list-none">아직 등록된 게시글이 없습니다!</h1>
+								</div>
+			
+			`;
+		}
+	for (let i = 0; i < saveResult.userSavePost.length; i++) {
+		
+		/*text = ``*/
+		
+		if (i % 3 == 0) {
+			text += `	<div class="ccc">`;
+		}
+
+		text += `
+						<div class="bbb">
+							<a href="/post/postReadOk.po?postNumber=${saveResult.userSavePost[i].postNumber}" class="go-post"> <img
+								src="/upload/${saveResult.userSavePost[i].postThumbnail}"
+								class="thumbnail-img" />
+							</a>
+						</div>
+		`;
+
+		if (i % 3 == 2) {
+			text += `
+				</div>
+			`;
+		}
+
+	}
+	$(".LikeRecipe").html(text);
+
+}
+
+//찜한 리스트 페이징 처리
+function pagingLike(saveResult) {
+	console.log("================");
+	console.log(saveResult);
+	
+	let likePage = '';
+	
+	if(saveResult.userSavePost.length == 0){
+		return;
+		}
+	
+
+
+	likePage += `
+	
+						<p class="paging-btn-prev">
+								<a href="" data-number=${saveResult.userSavePost[0].userSaveNumber} data-page=${saveResult.page - 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_prev.jpg"
+									alt="" class="direction"  />
+								</a>
+						</p>`
+	for(let i = saveResult.startPage; i<=saveResult.endPage; i++){
+		
+		
+			if(i == saveResult.page){
+				likePage += `<p class="paging-num">
+								<a href="" data-number=${saveResult.userSavePost[0].userSaveNumber} data-page=${i} class="active">${i}</a>
+							</p>`
+			}else{
+				likePage += `<p class="paging-num">
+								<a href="" data-number=${saveResult.userSavePost[0].userSaveNumber} data-page=${i} >${i}</a>
+							</p>`
+			}
+			
+		
+	}
+			likePage += `	<p class="paging-btn-next">
+								<a href="" data-number=${saveResult.userSavePost[0].userSaveNumber} data-page=${saveResult.page + 1}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_next.jpg"
+									alt="다음으로"  />
+								</a>
+							</p>
+							<p class="paging-btn" id="paging-last" >
+								<a href="" data-number=${saveResult.userSavePost[0].userSaveNumber} data-page=${saveResult.realEndPage}> <img
+									src="https://2bob.co.kr/skin/nodskin_argio/images/paging_d_next.jpg"
+									alt="마지막으로" />
+								</a>
+							</p>`
+							
+		$(".pagingLike").html(likePage);				
+						
+					
+		
+
+
+}
+
+
+
+
+
+// 히든 주기
+function hidden() {
+	let $test = $(".test");
+	$("#bottom1").hide();
+	$test.hide();
+}
+
+// banner에 클릭 이벤트
+// 클릭시 글 위에 border 생성
+function active(target) {
+	$("#post1").removeClass("active-banner");
+	$("#post2").removeClass("active-banner");
+	$("#post3").removeClass("active-banner");
+
+	$(target).addClass("active-banner");
+}
+
+// 여기서부터
+// 검색창
+let $search = $(".find2");
+$search.click(() => {
+	console.log("click");
+
+	$(".sub-find").toggleClass("sub-find__close");
+	$(".sub-find2").removeClass("sub-find2__close");
+	// $(".sub-find").stop().animate({ left: "toggle" });
+});
+
+$(function() {
+	$(".left_sub_menu").hide();
+	$(".has_sub").click(function() {
+		$(".left_sub_menu").fadeToggle(300);
+	});
+	// 왼쪽메뉴 드롭다운
+	$(".sub_menu ul.small_menu").hide();
+	$(".sub_menu ul.big_menu").click(function() {
+		$("ul", this).slideToggle(300);
+	});
+	// 외부 클릭 시 좌측 사이드 메뉴 숨기기
+	$(".overlay").on("click", function() {
+		$(".left_sub_menu").fadeOut();
+		$(".hide_sidemenu").fadeIn();
+	});
+});
+
+// 알림창
+let $search2 = $(".alarmm");
+$search2.click(() => {
+	console.log("click");
+
+	$(".sub-find2").toggleClass("sub-find2__close");
+	$(".sub-find").removeClass("sub-find__close");
+	// $(".sub-find").stop().animate({ left: "toggle" });
+});
+
+$(function() {
+	$(".left_sub_menu").hide();
+	$(".has_sub").click(function() {
+		$(".left_sub_menu").fadeToggle(300);
+	});
+	// 왼쪽메뉴 드롭다운
+	$(".sub_menu ul.small_menu").hide();
+	$(".sub_menu ul.big_menu").click(function() {
+		$("ul", this).slideToggle(300);
+	});
+	// 외부 클릭 시 좌측 사이드 메뉴 숨기기
+	$(".overlay").on("click", function() {
+		$(".left_sub_menu").fadeOut();
+		$(".hide_sidemenu").fadeIn();
+	});
+});
+
+// 여기까지
+
+//회원 & 게시물 검색
+$('.search-btn').on('click', function() {
+	let searchCate = $('.drop-down').val();
+
+	if (searchCate == 'user') {
+		$.ajax({
+			url: '/mainAjaxOk.m',
+			type: 'get',
+			data: { input: $('.find-btn').val().trim() },
+			dataType: 'json',
+			success: function(result) {
+				console.log(result);
+				addUserInformation(result);
+				//$('.find-btn').val('');
+			},
+			error: function(a, b, c) {
+				console.log(c);
+			}
+		});
+	} else {
+		findPost($('.find-btn').val().trim());
+	}
+});
+// ================================================검색 Ajax==================================================== //
+
+function findPost(keyword) {
+	let form = document.createElement('form');
+	form.setAttribute('charset', 'utf-8');
+	form.setAttribute('method', 'get');
+	form.setAttribute('action', '/mainSearch.m');
+
+	var hiddenField = document.createElement("input");
+	hiddenField.setAttribute("type", "hidden");
+	hiddenField.setAttribute("name", "keyword");
+	hiddenField.setAttribute("value", keyword);
+	form.appendChild(hiddenField);
+	
+	document.body.appendChild(form);
+	form.submit();
+}
+
+
+
+
+
+function addUserInformation(result) {
+	
+	
+	let search = '';
+
+	result.forEach(information => {
+		if(information.userProfileImageSystemName==null){
+					search += `
+			<div class="search-man">
+				<div class="man-left">
+					<a href="#"> <img
+						src="https://www.thechooeok.com/common/img/default_profile.png" alt="${information.userProfileImageSystemName}"
+						class="man-img" />
+					</a>
+				</div>`
+			
+		}else{
+		search += `
+			<div class="search-man">
+				<div class="man-left">
+					<a href="#"> <img
+						src="/upload/${information.userProfileImageSystemName}" alt="${information.userProfileImageSystemName}"
+						class="man-img" />
+					</a>
+				</div>`
+			}
+				
+		if(information.userNumber == userNumber ){
+			search +=`<div class="man-right">
+					<div class="man-id">
+						<a href="/mypage/mypageOk.my?userNumber=${information.userNumber}"> ${information.userNickName} </a>
+						
+					</div>
+					<div class="man-name">
+						${information.userName}
+					</div>
+				</div>
+				
+				</div>`
+			
+		}	else{	
+			search+=`	<div class="man-right">
+					<div class="man-id">
+						<a href="/user/youPage.us?userNumber=${information.userNumber}"> ${information.userNickName} </a>
+						
+					</div>
+					<div class="man-name">
+						${information.userName}
+					</div>
+				</div>
+				
+				</div>`
+		}
+	});
+
+	$('.recent-searches-box').html(search);
+}
+
+//회원 & 게시물 검색
+
+// postList 페이징 처리
+
+
+
+
+// myPage 팔로잉 리스트 뽑기
+$('.following').on('click', function() {
+	console.log(userNumber);
+
+	$.ajax({
+		url: '/follow/followingAjax.fo',
+		type: 'get',
+		data : { userNumber:userNumber },
+		dataType: 'json',
+		success: function(result) {
+			console.log(result);
+			addFollowingInfo(result);
+		},
+		error: function(xhr, status, error) {
+			console.log(error);
+		}
+	});
+});
+
+
+
+function addFollowingInfo(result) {
+
+
+	let text = '';
+	console.log(result);
+	result.forEach(info => {
+		text += `
+		<div class="following-box1">
+			<!-- 팔로워 프로필 사진 -->
+			 <div class="following-img">
+		
+			`
+		if(info.userProfileImageSystemName==null){
+			text+=	`
+			<img
+		src="https://www.thechooeok.com/common/img/default_profile.png"
+				alt="${info.userProfileImageSystemName}" class="following-img2" />
+				
+				`
+				
+			}else {
+				text+=	`		
+					<img
+				src="/upload/${info.userProfileImageSystemName}"
+						alt="${info.userProfileImageSystemName}" class="following-img2" />
+						
+						`
+			}
+			
+			text+=	`
+			</div>		
+			<!-- 팔로워 이름, 아이디 -->
+			<div class="following-nickname">
+					<div class="following-nickname-box">
+						<a href="/mypage/mypageOk.my?userNumber=${info.userNumber}">${info.userNickName}</a>
+					</div>
+				<div class="following-realname-box">${info.userName}</div>
+			</div>
+			<!-- 팔로워 취소 버튼 -->
+			<div class="following-cancel">
+								
+			</div>
+		</div>
+		`;
+	});
+
+	$('.main-following').html(text);
+	console.log("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+}
+
+
+//팔로워 유저목록 뽑기
+
+
+$('.follower').on('click', function() {
+	console.log(userNumber);
+
+	$.ajax({
+		url: '/follow/followerAjax.fo',
+		type: 'get',
+		data : { userNumber:userNumber },
+		dataType: 'json',
+		success: function(result) {
+			console.log(result);
+			addUserInfo(result);
+		},
+		error: function(xhr, status, error) {
+			console.log(error);
+		}
+	});
+});
+
+
+
+function addUserInfo(result) {
+
+
+	let text = '';
+	console.log(result);
+	result.forEach(info => {
+		text += `
+		<div class="follower-box1">
+			<!-- 팔로워 프로필 사진 -->
+			 <div class="follower-img">`
+				
+				if(info.userProfileImageSystemName==null){
+			text+=	`
+			<img
+		src="https://www.thechooeok.com/common/img/default_profile.png"
+				alt="${info.userProfileImageSystemName}" class="following-img2" />
+				
+				`
+				
+			}else {
+				text+=	`		
+					<img
+				src="/upload/${info.userProfileImageSystemName}"
+						alt="${info.userProfileImageSystemName}" class="following-img2" />
+						
+						`
+			}
+			
+		text+=`
+			</div>		
+			<!-- 팔로워 이름, 아이디 -->
+			<div class="follower-nickname">
+					<div class="follower-nickname-box">
+						<a href="/user/youPage.us?userNumber=${info.userNumber}">${info.userNickName}</a>
+					</div>
+				<div class="follower-realname-box">${info.userName}</div>
+			</div>
+			<!-- 팔로워 취소 버튼 -->
+			<div class="follower-cancel">
+								
+			</div>
+		</div>
+		`;
+	});
+
+	$('.main').html(text);
+}
+
+
+
+// enter key -> find user & post
+$('.find-btn').on('keyup', function(event) {
+	let searchCate = $('.drop-down').val();
+
+if (event.which === 13) {
+	if (searchCate == 'user') {
+		$.ajax({
+			url: '/mainAjaxOk.m',
+			type: 'get',
+			data: { input: $('.find-btn').val().trim() },
+			dataType: 'json',
+			success: function(result) {
+				console.log(result);
+				addUserInformation(result);
+				//$('.find-btn').val('');
+			},
+			error: function(a, b, c) {
+				console.log(c);
+			}
+		});
+	} else {
+		findPost($('.find-btn').val().trim());
+	}
+	}
+});
+```
+</details>
+
+<details>
+<summary>myPage.jsp</summary>
+
+```html
+<%@ page language="java" contentType="text/html; charset=UTF-8"
+	pageEncoding="UTF-8"%>
+<%@ taglib uri="http://java.sun.com/jsp/jstl/core" prefix="c"%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>mypage</title>
+<link rel="stylesheet"
+	href="${pageContext.request.contextPath}/assets/css/mypage.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+	href="https://fonts.googleapis.com/css2?family=Josefin+Slab:ital@1&display=swap"
+	rel="stylesheet" />
+
+<link rel="stylesheet"
+	href="//cdn.jsdelivr.net/npm/font-applesdgothicneo@1.0/all.min.css">
+<script src="https://kit.fontawesome.com/9416f63361.js"
+	crossorigin="anonymous"></script>
+</head>
+<body>
+	<div id="body-main">
+		<div id="main-header"></div>
+		<div id="main-body">
+			<div class="body-main-page">
+				<div class="main-page-tbb">
+					<div class="main-top">
+						<div class="profile-picture">
+							<c:choose>
+								<c:when test="${empty userInfo.getUserProfileImageSystemName()}">
+									<div id="img-box">
+										<img
+											src="https://www.thechooeok.com/common/img/default_profile.png"
+											class="profile-img" />
+									</div>
+								</c:when>
+								<c:otherwise>
+									<div class="img-box">
+										<img alt=""
+											src="/upload/${userInfo.getUserProfileImageSystemName()}"
+											class="profile-img">
+									</div>
+								</c:otherwise>
+							</c:choose>
+							<div class="aaa">
+								<div class="name-box">
+									<div class="nickname-box">
+										<div class="nickname">${userInfo.getUserNickname()}</div>
+									</div>
+
+									<div class="profile-btn">
+										<a
+											href="${pageContext.request.contextPath}/user/profileEdit.edit">프로필
+											편집</a>
+									</div>
+
+								</div>
+
+								<div class="follow-box">
+									<div class="post-cnt">
+										<div class="post">
+											게시물
+											<!-- 디비처리 숫자가 늘어나용>< -->
+											<span class="cnt"> ${userInfo.getPostCount()}</span>
+										</div>
+									</div>
+									<!-- 팔로워 모달창 시작-->
+									<div class="follower-cnt">
+										<!-- 모달 열기 버튼 -->
+										<a class="follower" onclick="openModal()">팔로워 <!-- 디비처리 숫자가 늘어나용>< -->
+											<span class="cnt">${userInfo.getFollowersCount()}</span>
+										</a>
+									</div>
+
+									<!-- 모달 창 -->
+									<div id="myModal" class="modal">
+										<div class="modal-content">
+											<div class="modal-header">
+												<div class="follower-name">
+													<div class="follower-name2">팔로워</div>
+												</div>
+												<div class="close">&times;</div>
+											</div>
+											<div class="main">
+												<div class="main-page-box">
+													<div class="main-page">
+														<div class="follower-box1">
+															<!-- 팔로워 프로필 사진 -->
+															<div class="follower-img">
+																<img
+																	src="https://img.danawa.com/prod_img/500000/017/350/img/13350017_1.jpg?shrink=330:*&_v=20210224095944"
+																	alt="#" class="follower-img2" />
+															</div>
+															<!-- 팔로워 이름, 아이디 -->
+															<div class="follower-nickname">
+																<div class="follower-nickname-box">
+																	<a href="#">devil_gu12</a>
+																</div>
+																<div class="follower-realname-box">짱구</div>
+															</div>
+															<!-- 팔로워 취소 버튼 -->
+															<div class="follower-cancel"></div>
+														</div>
+
+
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+									<!-- 팔로워 모달창 끝 -->
+
+									<!-- 팔로잉 모달창 시작 -->
+									<div class="following-cnt">
+										<a class="following" onclick="openModal2()">팔로잉 <!-- 디비처리 숫자가 늘어나용>< -->
+											<span class="cnt">${userInfo.getFollowingCount()}</span>
+										</a>
+									</div>
+
+									<!-- 모달 창 -->
+									<div id="myModal2" class="modal2">
+										<div class="modal-content2">
+											<div class="modal-header2">
+												<div class="following-name">
+													<div class="follower-name2">팔로잉</div>
+												</div>
+												<div class="close2">&times;</div>
+											</div>
+											<div class="main-following">
+												<div class="main-page-box2">
+													<div class="main-page2">
+														<div class="following-box1">
+															<!-- 팔로워 프로필 사진 -->
+															<div class="following-img">
+																<img
+																	src="https://img.danawa.com/prod_img/500000/017/350/img/13350017_1.jpg?shrink=330:*&_v=20210224095944"
+																	alt="#" class="following-img2" />
+															</div>
+															<!-- 팔로워 이름, 아이디 -->
+															<div class="following-nickname">
+																<div class="following-nickname-box">
+																	<a href="#">devil_gu12</a>
+																</div>
+																<div class="following-realname-box">짱구</div>
+															</div>
+															<!-- 팔로워 취소 버튼 -->
+															<div class="following-cancel">
+																<button type="button" value="#" class="cancel-button2">
+																	취소</button>
+															</div>
+														</div>
+														<div class="following-box2">
+															<!-- 팔로워 프로필 사진 -->
+															<div class="following-img">
+																<img
+																	src="http://cso-studio-kr.dn.nexoncdn.co.kr/images/01511608942513017001.vmg"
+																	alt="#" class="following-img2" />
+															</div>
+															<!-- 팔로워 이름, 아이디 -->
+															<div class="following-nickname">
+																<div class="following-nickname-box">
+																	<a href="#">fuck_yury11</a>
+																</div>
+																<div class="following-realname-box">유리</div>
+															</div>
+															<!-- 팔로워 취소 버튼 -->
+															<div class="following-cancel">
+																<button type="button" value="#" class="cancel-button2">
+																	취소</button>
+															</div>
+														</div>
+														<div class="following-box3">
+															<!-- 팔로워 프로필 사진 -->
+															<div class="following-img">
+																<img
+																	src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTyOhdZOIR5m6Pd-V9eKT3yCP7Oqa-LCqpbvA&usqp=CAU"
+																	alt="#" class="following-img2" />
+															</div>
+															<!-- 팔로워 이름, 아이디 -->
+															<div class="following-nickname">
+																<div class="following-nickname-box">
+																	<a href="#">stone_gu12</a>
+																</div>
+																<div class="following-realname-box">맹구</div>
+															</div>
+															<!-- 팔로워 취소 버튼 -->
+															<div class="following-cancel">
+																<button type="button" value="#" class="cancel-button2">
+																	취소</button>
+															</div>
+														</div>
+														<div class="following-box4">
+															<!-- 팔로워 프로필 사진 -->
+															<div class="following-img">
+																<img
+																	src="https://d2u3dcdbebyaiu.cloudfront.net/uploads/atch_img/702/55fffa22a1c20fd069f937c27d6a764e_res.jpeg"
+																	alt="#" class="following-img2" />
+															</div>
+															<!-- 팔로워 이름, 아이디 -->
+															<div class="following-nickname">
+																<div class="following-nickname-box">
+																	<a href="#">stainless_water13</a>
+																</div>
+																<div class="following-realname-box">철수</div>
+															</div>
+															<!-- 팔로워 취소 버튼 -->
+															<div class="following-cancel">
+																<button type="button" value="#" class="cancel-button2">
+																	취소</button>
+															</div>
+														</div>
+														<!-- 팔로잉할 친구가 없어서 한번더 대기 -->
+
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+									<!-- 팔로잉 모달창 끝 -->
+								</div>
+								<div class="real-name">
+									<div class="name">${userInfo.getUserName()}</div>
+								</div>
+								<div class="introduce">
+									<!-- db에서 조회해야한다. -->
+									<div class="introduce-txt">${userInfo.getUserSelfIntroduction()}</div>
+								</div>
+							</div>
+
+						</div>
+					</div>
+				</div>
+
+				<div class="main-banner">
+					<div class="banner-box">
+						<div id="post1" class="banner1 active-banner">
+							<!-- <a href="#" class="post-thumbnail">게시물</a> -->
+							<div class="post-thumbnail">게시물</div>
+						</div>
+						<div id="post2" class="banner2">
+							<!-- <a href="#" class="post-thumbnail2">구매내역</a> -->
+							<div class="post-thumbnail2">구매내역</div>
+						</div>
+						<div id="post3" class="banner3">
+							<!-- <a href="#" class="post-thumbnail3">찜한 레시피</a> -->
+							<div class="post-thumbnail3">찜한 레시피</div>
+						</div>
+					</div>
+				</div>
+
+
+				<!-- 게시글 -->
+				<div id="bottom1" class="main-bottom test">
+					<div class="PostList"></div>
+
+
+					<div class="next-page1">
+						<div class="paging"></div>
+					</div>
+				</div>
+
+
+				<!-- 구매내역 -->
+				<div id="bottom2" class="main-bottom2 test">
+					<div class="purchase-history"></div>
+					<!--페이지 이동 버튼 1, 2, 3... -->
+					<div class="next-page2">
+						<div class="paging"></div>
+					</div>
+				</div>
+				<!-- 찜한 레시피 -->
+				<div id="bottom3" class="main-bottom3 test">
+					<div class="LikeRecipe"></div>
+
+					<div class="next-page3">
+						<div class="paging">
+							<div class="pageLikeList">
+								<div class="pagingLike"></div>
+							</div>
+						</div>
+					</div>
+				</div>
+
+			</div>
+			<!-- 여기서부터 -->
+			<!-- 사이드 바 -->
+			<div class="body-side-bar">
+				<div class="sidebar-menu">
+
+					<li class="sidebar-name"><a
+						href="${pageContext.request.contextPath}/mainOk.m"> <img
+							alt="!"
+							src="${pageContext.request.contextPath}/assets/img/main/logo3.png"
+							class="logo-img">
+					</a></li>
+
+
+
+					<ul class="sidebar-ul">
+						<li class="sidebar-li">
+							<div class="li-box">
+								<i class="fa-solid fa-house"></i> <a
+									href="${pageContext.request.contextPath}/mainOk.m">홈</a>
+							</div>
+						</li>
+						<li class="sidebar-li">
+							<div class="li-box">
+								<i class="fa-solid fa-magnifying-glass"></i> <a href="#"
+									class="find2">검색</a>
+								<!-- 검색 -->
+							</div>
+						</li>
+						<li class="sidebar-li">
+							<div class="li-box">
+								<i class="fa-regular fa-heart"></i> <a href="#" class="alarmm">알림</a>
+							</div>
+						</li>
+						<li class="sidebar-li">
+							<div class="li-box">
+								<i class="fa-regular fa-square-plus"></i> <a
+									href="${pageContext.request.contextPath}/post/postWrite.po">만들기</a>
+							</div>
+						</li>
+						<li class="sidebar-li">
+							<div class="li-box">
+								<i class="fa-regular fa-bookmark"></i> <a
+									href="${pageContext.request.contextPath}/mypage/mypageOk.my">찜한
+									레시피</a>
+							</div>
+						</li>
+						<li class="sidebar-li">
+							<div class="li-box">
+
+								<i class="fa-regular fa-user"></i>
+								<c:choose>
+									<c:when test="${empty sessionScope.userNumber}">
+										<a href="${pageContext.request.contextPath}/user/login.us">프로필</a>
+									</c:when>
+									<c:otherwise>
+										<a
+											href="${pageContext.request.contextPath}/mypage/mypageOk.my">프로필</a>
+									</c:otherwise>
+								</c:choose>
+
+
+							</div>
+						</li>
+					</ul>
+					<div class="btn-group">
+						<li class="sidebar-login"><c:choose>
+								<c:when test="${empty sessionScope.userNumber}">
+									<a href="${pageContext.request.contextPath}/user/login.us">로그인</a></li>
+						</c:when>
+						<c:otherwise>
+							<a href="${pageContext.request.contextPath}/user/logoutOk.us">로그아웃</a>
+						</c:otherwise>
+						</c:choose>
+					</div>
+
+
+				</div>
+				<!-- 검색 창 -->
+				<article class="sub-find">
+					<div class="search-box">
+						<div class="search-box2">
+							<h1 class="qqq">검색</h1>
+						</div>
+						<div class="search-box3">
+							<!-- 사이드바 드롭다운 추가 -->
+							<select class="drop-down" id="drop-down" name="fruits">
+								<option value="user">회원</option>
+								<option value="post">게시물</option>
+							</select> <input type="text" class="find-btn" id="find-btn"
+								name="searchInput" placeholder="검색" />
+							<button type="button" class="search-btn">검색</button>
+							<!-- 사이드바 드롭다운 추가 -->
+						</div>
+					</div>
+					<div class="recent-searches">
+						<h3 class="recent-searches2">검색 항목</h3>
+					</div>
+					<div class="recent-searches-box"></div>
+				</article>
+				<!-- 검색 창 -->
+				<!-- 알림 창 -->
+				<article class="sub-find2">
+					<div class="search-box2">
+						<div class="alarm">
+							<h1 class="qqq">알림</h1>
+						</div>
+					</div>
+					<div class="alarm-box">
+						<div class="new-alarm">준비중인 서비스 입니다. \</div>
+					</div>
+				</article>
+				<!-- 알림창 -->
+			</div>
+		</div>
+
+		<div id="main-footer">
+			<footer>
+				<div>
+					<div class="footer-content">
+						<h3>Cook Pang</h3>
+						<p>콘텐츠의 저작권은 제공처 또는 코리아IT아카데미 에 있으며, 이를 무단 이용하는 경우 저작권법 등에 따라
+							법적책임을 질 수 있습니다.</p>
+					</div>
+					<div class="footer-bottom">
+						<p>
+							copyright © <a href="#">Cookpang</a>
+						</p>
+						<div class="footer-menu">
+							<ul class="f-menu">
+								<li><a href="">Home</a></li>
+								<li><a href="">About</a></li>
+								<li><a href="">Contact</a></li>
+								<li><a href="">Blog</a></li>
+							</ul>
+						</div>
+					</div>
+				</div>
+			</footer>
+		</div>
+		<!-- 여기까지 -->
+	</div>
+
+	<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+	<script src="https://code.jquery.com/jquery-3.6.4.js"></script>
+	<script
+		src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+
+	<script>
+		let userNumber = "${sessionScope.userNumber}";
+	</script>
+	<script src="${pageContext.request.contextPath}/assets/js/mypage.js"></script>
+</body>
+</html>
+```
+</details>
+
+### 📷 View
+<details>
+<summary>Image</summary>
+</details>
